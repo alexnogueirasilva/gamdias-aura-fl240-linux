@@ -15,10 +15,35 @@ Displays real-time CPU temperature, fan RPM, and pump RPM on the built-in LCD â€
 - Auto-reconnect if the device disconnects
 - Runs as a systemd service (starts automatically on boot)
 
+## Interactive controller (Rust)
+
+`gamdias` is a Rust window on top of the same HID reports. The Python service is still what `install.sh` registers. The window only previews until that service is stopped, so the two programs never write the block at the same time.
+
+What the Rust app adds:
+
+- A live copy of the pump face: digits plus the fan and pump rings
+- Any hwmon temperature on the digits (CPU, NVMe, motherboard), not only `k10temp`
+- Any fan input on each ring. The Python script hardcodes `it8689` `fan1` (pump) and `fan3` (radiator)
+- Toggles for the five display sections (fan ring, pump ring, white, blue, backlight)
+- Manual temperature and ring values, for checking the block without waiting on the sensors
+- Settings saved in `~/.config/gamdias/config.toml`
+- The same auto-reconnect behavior, with the HID device owned by one thread
+
+The CHIONE STN block only accepts a temperature (`XX.X`) and two ring gauges. It cannot show a picture.
+
+```bash
+cargo build --release
+./target/release/gamdias        # window
+./target/release/gamdias run    # headless writer, for systemd
+```
+
+`gamdias run` refuses to start while `gamdias-display` is active. Point the unit at the binary only after stopping the Python service, and keep `Group=input` so it can open the hidraw device. A desktop session also needs the `input` group, which applies on the next login.
+
 ## Requirements
 
 - Linux with systemd
-- Python 3.10+
+- Python 3.10+ for the service installed by `install.sh`
+- Rust and `libudev` to build the interactive controller
 - The cooler connected via USB
 
 ## Installation

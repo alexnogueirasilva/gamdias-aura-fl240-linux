@@ -1,0 +1,13 @@
+[package]
+name = "gamdias"
+version = "0.2.0"
+edition = "2021"
+description = "Controlador interativo do visor Gamdias Aura FL240 (CHIONE STN)"
+license = "MIT"
+
+[dependencies]
+eframe = { version = "0.32", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+hidapi = { version = "2", default-features = false, features = ["linux-static-hidraw"] }
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+ctrlc = "3"
