@@ -9,8 +9,10 @@ use eframe::egui::{self, Color32, RichText, ScrollArea, Slider, Ui};
 pub fn launch() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([980.0, 680.0])
+            .with_app_id("gamdias")
+            .with_inner_size([1040.0, 700.0])
             .with_min_inner_size([860.0, 560.0])
+            .with_max_inner_size([1100.0, 760.0])
             .with_title("Gamdias"),
         ..Default::default()
     };
@@ -25,8 +27,6 @@ struct App {
     config: Config,
     engine: Engine,
     status: String,
-    python: bool,
-    python_checked: std::time::Instant,
 }
 
 impl App {
@@ -37,8 +37,7 @@ impl App {
         visuals.extreme_bg_color = Color32::from_rgb(16, 20, 28);
         cc.egui_ctx.set_visuals(visuals);
         let mut config = Config::load();
-        let python = engine::python_service_active();
-        if python {
+        if engine::python_service_active() {
             config.drive = false;
         }
         let engine = Engine::start(config.clone());
@@ -46,8 +45,6 @@ impl App {
             config,
             engine,
             status: String::new(),
-            python,
-            python_checked: std::time::Instant::now(),
         }
     }
 
@@ -63,13 +60,11 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        ctx.request_repaint_after(std::time::Duration::from_millis(400));
+        // Acorda o loop o bastante para responder o ping do Hyprland sem
+        // redesenhar um framebuffer enorme a cada frame.
+        ctx.request_repaint_after(std::time::Duration::from_secs(1));
         let snap = self.engine.snapshot();
-        if self.python_checked.elapsed() >= std::time::Duration::from_secs(1) {
-            self.python = engine::python_service_active();
-            self.python_checked = std::time::Instant::now();
-        }
-        let python = self.python;
+        let python = snap.python_active;
 
         egui::CentralPanel::default().show(ctx, |ui| {
             let full = ui.available_width();

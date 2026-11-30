@@ -26,6 +26,7 @@ pub struct Snapshot {
     pub firmware: Option<(u8, u8)>,
     pub device_error: Option<String>,
     pub driving: bool,
+    pub python_active: bool,
 }
 
 impl Default for Snapshot {
@@ -45,6 +46,7 @@ impl Default for Snapshot {
             firmware: None,
             device_error: None,
             driving: false,
+            python_active: false,
         }
     }
 }
@@ -96,8 +98,16 @@ fn worker(rx: Receiver<Msg>, snapshot: Arc<Mutex<Snapshot>>, mut config: Config)
     let mut last_error: Option<String> = None;
     let mut next_write = Instant::now();
     let mut next_open = Instant::now();
+    let mut python_active = python_service_active();
+    let mut next_python = Instant::now() + Duration::from_secs(2);
 
-    publish(&snapshot, &config, device.as_ref(), last_error.clone());
+    publish(
+        &snapshot,
+        &config,
+        device.as_ref(),
+        last_error.clone(),
+        python_active,
+    );
 
     loop {
         match rx.recv_timeout(Duration::from_millis(400)) {
@@ -126,7 +136,14 @@ fn worker(rx: Receiver<Msg>, snapshot: Arc<Mutex<Snapshot>>, mut config: Config)
                     &mut next_open,
                     true,
                 );
-                publish(&snapshot, &config, device.as_ref(), last_error.clone());
+                refresh_python(&mut python_active, &mut next_python);
+                publish(
+                    &snapshot,
+                    &config,
+                    device.as_ref(),
+                    last_error.clone(),
+                    python_active,
+                );
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 touch_device(
@@ -137,7 +154,14 @@ fn worker(rx: Receiver<Msg>, snapshot: Arc<Mutex<Snapshot>>, mut config: Config)
                     &mut next_open,
                     false,
                 );
-                publish(&snapshot, &config, device.as_ref(), last_error.clone());
+                refresh_python(&mut python_active, &mut next_python);
+                publish(
+                    &snapshot,
+                    &config,
+                    device.as_ref(),
+                    last_error.clone(),
+                    python_active,
+                );
             }
         }
     }
@@ -201,7 +225,10 @@ fn write_gauges(dev: &Device, config: &Config) -> Result<(), String> {
     let sensors = sensors::scan();
     let view = view_from(config, &sensors);
     dev.show(view.shown_c, view.fan_pct, view.pump_pct)?;
-    eprintln!("{:.1}°C  fan {}%  pump {}%", view.shown_c, view.fan_pct, view.pump_pct);
+    eprintln!(
+        "{:.1}°C  fan {}%  pump {}%",
+        view.shown_c, view.fan_pct, view.pump_pct
+    );
     Ok(())
 }
 
@@ -236,11 +263,20 @@ fn view_from(config: &Config, sensors: &[Sensor]) -> View {
     }
 }
 
+fn refresh_python(active: &mut bool, next: &mut Instant) {
+    if Instant::now() < *next {
+        return;
+    }
+    *active = python_service_active();
+    *next = Instant::now() + Duration::from_secs(2);
+}
+
 fn publish(
     snapshot: &Mutex<Snapshot>,
     config: &Config,
     device: Option<&Device>,
     device_error: Option<String>,
+    python_active: bool,
 ) {
     let sensors = sensors::scan();
     let cpu_c = sensors::cpu_temp(&sensors).unwrap_or(0.0);
@@ -282,6 +318,7 @@ fn publish(
             firmware: device.and_then(|d| d.firmware),
             device_error,
             driving: config.drive && device.is_some(),
+            python_active,
         };
     }
 }
